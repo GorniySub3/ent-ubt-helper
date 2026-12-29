@@ -1,6 +1,6 @@
 {
-  "name": "Rabolab — ЕНТ Математика",
-  "short_name": "Rabolab",
+  "name": "Помощник — ЕНТ Математика",
+  "short_name": "Помощник",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f3f5fa",
