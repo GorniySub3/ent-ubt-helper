@@ -2975,4 +2975,182 @@ window.addEventListener("resize", () => {
 })();
 </script>
 </body>
+<!-- Красивые дроби, степени, индексы и корни (офлайн, без библиотек) -->
+<style>
+  .m-frac {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 0.14em;
+    line-height: 1.08;
+    font-size: 0.92em;
+    white-space: nowrap;
+  }
+  .m-frac > .m-num {
+    display: block;
+    padding: 0 0.22em 0.08em;
+    border-bottom: 1.4px solid currentColor;
+    text-align: center;
+  }
+  .m-frac > .m-den {
+    display: block;
+    padding: 0.08em 0.22em 0;
+    text-align: center;
+  }
+  .m-frac > .m-sep {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .m-sqrt {
+    display: inline-block;
+    border-top: 1.3px solid currentColor;
+    padding: 0 0.15em;
+    margin-left: 0.03em;
+    line-height: 1.12;
+  }
+  .m-frac sup,
+  .m-frac sub {
+    font-size: 0.72em;
+    line-height: 0;
+  }
+</style>
+<script>
+(() => {
+  const SKIP_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'SELECT',
+    'OPTION', 'TITLE', 'NOSCRIPT', 'CODE', 'PRE', 'SVG', 'PATH', 'CANVAS'
+  ]);
+  const SKIP_SELECTOR = '.m-frac, .m-sqrt, .m-done, .brand, #bankMeta, header, nav, .calc, .calculator, #calculator, #calcPanel, [contenteditable="true"]';
+  const SKIP_WORDS = /^(html|css|js|json|svg|png|pdf|txt|url|uri|http|https|file|root|main|src|doc|docs|app|api|ui|ok|id|pc|ios|android|on|off|and|or|yes|no|am|pm|com|org|net|ru|kz|io|git|github)$/i;
+
+  const esc = s => s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  function stripOuter(s) {
+    s = s.trim();
+    if (!(s.startsWith('(') && s.endsWith(')'))) return s;
+    let d = 0;
+    for (let i = 0; i < s.length - 1; i++) {
+      if (s[i] === '(') d++;
+      else if (s[i] === ')') d--;
+      if (d === 0) return s;
+    }
+    return s.slice(1, -1);
+  }
+
+  function formatInline(raw) {
+    let s = esc(raw);
+    s = s.replace(/(?:sqrt|√)\(([^()]+)\)/gi, '√<span class="m-sqrt">$1</span>');
+    s = s.replace(/\^\(([^()]+)\)/g, '<sup>$1</sup>');
+    s = s.replace(/\^([−\-]?\d+|[a-zA-Z])/g, '<sup>$1</sup>');
+    s = s.replace(/\b(log|ln)_(\d+|[a-z])\b/gi, '$1<sub>$2</sub>');
+    s = s.replace(/\b([abxySqd])_(\d+|n|k)\b/g, '$1<sub>$2</sub>');
+    return s;
+  }
+
+  const ATOM = '(?:(?:√|sqrt|(?:sin|cos|tg|ctg|ln|log)(?:[²³]|_\\w+)?)?\\([^()]+\\)|[A-Za-z0-9π√²³⁴⁵⁶⁷⁸⁹⁰₀₁₂₃₄₅₆₇₈₉.,\\^_]+)';
+  const FRAC_RE = new RegExp(`(${ATOM})\\/(${ATOM})`, 'g');
+  const COUNTER_BEFORE = /(?:задан|вопрос|вариант|шаг|стр|тест|из)\S*\s*$/i;
+
+  function isBadPart(part) {
+    if (!part) return true;
+    const clean = stripOuter(part);
+    if (SKIP_WORDS.test(clean)) return true;
+    if (/[A-Za-z]\.[A-Za-z]/.test(clean)) return true;
+    return false;
+  }
+
+  function formatText(text) {
+    if (!/[\/^_]|sqrt\(|√\(/i.test(text)) return null;
+    if (/https?:\/\/|file:\/\//i.test(text)) return null;
+
+    let changed = false;
+    let out = '';
+    let last = 0;
+
+    FRAC_RE.lastIndex = 0;
+    let m;
+    while ((m = FRAC_RE.exec(text)) !== null) {
+      const start = m.index;
+      const end = FRAC_RE.lastIndex;
+      const num = m[1];
+      const den = m[2];
+      const beforeChar = start > 0 ? text[start - 1] : '';
+      const afterChar = end < text.length ? text[end] : '';
+      const beforeCtx = text.slice(Math.max(0, start - 18), start);
+
+      if (
+        beforeChar === '/' || beforeChar === ':' || afterChar === '/' ||
+        COUNTER_BEFORE.test(beforeCtx) ||
+        isBadPart(num) || isBadPart(den)
+      ) {
+        continue;
+      }
+
+      changed = true;
+      out += formatInline(text.slice(last, start));
+      out += `<span class="m-frac"><span class="m-num">${formatInline(stripOuter(num))}</span><span class="m-sep">/</span><span class="m-den">${formatInline(stripOuter(den))}</span></span>`;
+      last = end;
+    }
+
+    const tail = text.slice(last);
+    const tailFormatted = formatInline(tail);
+    if (!changed && tailFormatted === esc(text)) return null;
+    return out + tailFormatted;
+  }
+
+  function shouldSkipNode(node) {
+    const el = node.parentElement;
+    if (!el) return true;
+    if (SKIP_TAGS.has(el.tagName)) return true;
+    if (el.closest(SKIP_SELECTOR)) return true;
+    return false;
+  }
+
+  let busy = false;
+  function processRoot(root) {
+    if (busy || !root) return;
+    busy = true;
+    observer.disconnect();
+    try {
+      const nodes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        if (!shouldSkipNode(n) && n.nodeValue && n.nodeValue.trim()) {
+          nodes.push(n);
+        }
+      }
+      for (const tn of nodes) {
+        const html = formatText(tn.nodeValue);
+        if (html !== null) {
+          const wrap = document.createElement('span');
+          wrap.className = 'm-done';
+          wrap.innerHTML = html;
+          tn.parentNode.replaceChild(wrap, tn);
+        }
+      }
+    } finally {
+      busy = false;
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+  }
+
+  const observer = new MutationObserver(() => processRoot(document.body));
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => processRoot(document.body));
+  } else {
+    processRoot(document.body);
+  }
+})();
+</script>
 </html>
